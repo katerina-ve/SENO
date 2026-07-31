@@ -41,6 +41,41 @@ export const competitorPostSourceEnum = pgEnum("competitor_post_source", [
   "screenshot",
 ]);
 
+/** Категории документов базы знаний (раздел 9 ТЗ) */
+export const knowledgeDocTypeEnum = pgEnum("knowledge_doc_type", [
+  "company",
+  "services",
+  "pricing",
+  "process",
+  "contract",
+  "presentation",
+  "portfolio",
+  "project",
+  "review",
+  "faq",
+  "regulation",
+  "tone_of_voice",
+  "brandbook",
+  "text_example",
+  "forbidden_phrases",
+  "founder",
+  "other",
+]);
+
+/** Способ поступления документа */
+export const knowledgeSourceKindEnum = pgEnum("knowledge_source_kind", [
+  "file",
+  "link",
+  "manual",
+]);
+
+/** Статус обработки документа */
+export const knowledgeDocStatusEnum = pgEnum("knowledge_doc_status", [
+  "processing",
+  "ready",
+  "error",
+]);
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
@@ -269,16 +304,36 @@ export const knowledgeDocuments = pgTable(
       .notNull()
       .references(() => brands.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    type: text("type").notNull(),
+    /** Категория документа: services, pricing, process, portfolio, … (раздел 9 ТЗ) */
+    type: knowledgeDocTypeEnum("type").notNull().default("other"),
+    /** Способ поступления: файл, ссылка или ручной ввод */
+    sourceKind: knowledgeSourceKindEnum("source_kind").notNull().default("file"),
+    /** Ключ в хранилище (lib/storage), не публичный URL */
     fileUrl: text("file_url"),
+    fileName: text("file_name"),
+    mimeType: text("mime_type"),
+    fileSize: integer("file_size"),
+    sourceUrl: text("source_url"),
     parsedText: text("parsed_text"),
     tags: jsonb("tags").$type<string[]>(),
-    status: text("status").notNull().default("uploaded"),
+    status: knowledgeDocStatusEnum("status").notNull().default("processing"),
+    /** Текст ошибки, если парсинг не удался */
+    errorMessage: text("error_message"),
+    chunkCount: integer("chunk_count").notNull().default(0),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
-  (t) => [index("knowledge_documents_brand_id_idx").on(t.brandId)]
+  (t) => [
+    index("knowledge_documents_brand_id_idx").on(t.brandId),
+    index("knowledge_documents_status_idx").on(t.status),
+  ]
 );
 
 export const knowledgeChunks = pgTable(
@@ -288,10 +343,20 @@ export const knowledgeChunks = pgTable(
     documentId: uuid("document_id")
       .notNull()
       .references(() => knowledgeDocuments.id, { onDelete: "cascade" }),
+    /* Денормализованный brand_id — поиск по бренду без join */
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brands.id, { onDelete: "cascade" }),
     chunkText: text("chunk_text").notNull(),
     chunkIndex: integer("chunk_index").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
-  (t) => [index("knowledge_chunks_document_id_idx").on(t.documentId)]
+  (t) => [
+    index("knowledge_chunks_document_id_idx").on(t.documentId),
+    index("knowledge_chunks_brand_id_idx").on(t.brandId),
+  ]
 );
 
 export const promptTemplates = pgTable("prompt_templates", {
