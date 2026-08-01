@@ -136,7 +136,8 @@ export async function runAnalysis(
       purpose: "competitor-analysis",
       systemPrompt,
       userPrompt,
-      maxTokens: 12000,
+      // Запас: у актуальных моделей лимит покрывает и размышления, и текст
+      maxTokens: 32000,
       demoData: () =>
         buildDemoReport(
           competitorRows.map((c) => ({ id: c.id, name: c.name }))

@@ -40,8 +40,9 @@ export function createOpenAiProvider(): AiProvider {
         },
         body: JSON.stringify({
           model,
-          temperature: input.temperature ?? 0.4,
-          max_tokens: input.maxTokens ?? 8000,
+          // Низкая температура: задача — структурированный разбор, не творчество
+          temperature: 0.3,
+          max_tokens: input.maxTokens ?? 16000,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: input.systemPrompt },

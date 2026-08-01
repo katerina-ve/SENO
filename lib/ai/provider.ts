@@ -18,7 +18,6 @@ export type GenerateJsonInput = {
   systemPrompt: string;
   userPrompt: string;
   maxTokens?: number;
-  temperature?: number;
   /**
    * Структура-заглушка для провайдера demo. Настоящие провайдеры её игнорируют.
    * Позволяет посмотреть интерфейс без ключа; результат помечается как
