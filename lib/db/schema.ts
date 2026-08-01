@@ -11,6 +11,8 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
+import type { CompetitorAnalysisReport } from "@/shared/analysis";
+
 /* Схема БД Vetiver Content OS — по разделу 16 ТЗ и ARCHITECTURE.md (раздел 3). */
 
 export const userRoleEnum = pgEnum("user_role", ["admin", "smm", "maker"]);
@@ -72,6 +74,13 @@ export const knowledgeSourceKindEnum = pgEnum("knowledge_source_kind", [
 /** Статус обработки документа */
 export const knowledgeDocStatusEnum = pgEnum("knowledge_doc_status", [
   "processing",
+  "ready",
+  "error",
+]);
+
+/** Статус AI-анализа конкурентов */
+export const analysisStatusEnum = pgEnum("analysis_status", [
+  "running",
   "ready",
   "error",
 ]);
@@ -186,6 +195,52 @@ export const competitorPosts = pgTable(
       .defaultNow(),
   },
   (t) => [index("competitor_posts_competitor_id_idx").on(t.competitorId)]
+);
+
+/*
+  Отчёты AI-анализа конкурентов (разделы 5.2–5.3 ТЗ).
+  Отчёт версионируется: каждый запуск — новая запись, прошлые сохраняются.
+  Пользователь может отредактировать выводы и подтвердить их — только
+  подтверждённый отчёт попадает в стратегию (сценарий Б, ARCHITECTURE.md).
+*/
+export const competitorAnalyses = pgTable(
+  "competitor_analyses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brands.id, { onDelete: "cascade" }),
+    status: analysisStatusEnum("status").notNull().default("running"),
+    model: text("model"),
+    provider: text("provider"),
+    /** Отчёт от модели по разделу 5.3 ТЗ */
+    report: jsonb("report").$type<CompetitorAnalysisReport>(),
+    /** Версия отчёта после правок пользователя */
+    editedReport: jsonb("edited_report").$type<CompetitorAnalysisReport>(),
+    /** Какие конкуренты и сколько публикаций вошли в анализ */
+    competitorIds: jsonb("competitor_ids").$type<string[]>(),
+    competitorCount: integer("competitor_count").notNull().default(0),
+    postCount: integer("post_count").notNull().default(0),
+    /** Отметка модели о достаточности данных */
+    dataSufficiency: text("data_sufficiency"),
+    errorMessage: text("error_message"),
+    /** Результаты, помеченные как демонстрационные (провайдер demo) */
+    isDemo: boolean("is_demo").notNull().default(false),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    confirmedBy: uuid("confirmed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("competitor_analyses_brand_id_idx").on(t.brandId)]
 );
 
 export const contentStrategies = pgTable(

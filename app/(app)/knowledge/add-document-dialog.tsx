@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -37,7 +37,10 @@ import {
   KNOWLEDGE_DOC_TYPE_LABELS,
 } from "@/shared/constants";
 
-const initialState: KnowledgeFormState = {};
+type Action = (
+  prev: KnowledgeFormState,
+  formData: FormData
+) => Promise<KnowledgeFormState>;
 
 function TypeAndTags({ idPrefix }: { idPrefix: string }) {
   return (
@@ -72,8 +75,36 @@ function TypeAndTags({ idPrefix }: { idPrefix: string }) {
   );
 }
 
+/** Общая обработка отправки: вызов действия и разбор результата на месте. */
+function useDocumentSubmit(
+  action: Action,
+  successMessage: string,
+  onDone: () => void
+) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const handleSubmit = (formData: FormData) => {
+    startTransition(async () => {
+      const result = await action({}, formData);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(successMessage, { description: result.warning });
+      formRef.current?.reset();
+      onDone();
+      router.refresh();
+    });
+  };
+
+  return { handleSubmit, isPending, formRef };
+}
+
 export function AddDocumentDialog() {
   const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -101,13 +132,13 @@ export function AddDocumentDialog() {
           </TabsList>
 
           <TabsContent value="file" className="mt-4">
-            <FileForm onDone={() => setOpen(false)} />
+            <FileForm onDone={close} />
           </TabsContent>
           <TabsContent value="manual" className="mt-4">
-            <ManualForm onDone={() => setOpen(false)} />
+            <ManualForm onDone={close} />
           </TabsContent>
           <TabsContent value="link" className="mt-4">
-            <LinkForm onDone={() => setOpen(false)} />
+            <LinkForm onDone={close} />
           </TabsContent>
         </Tabs>
       </DialogContent>
@@ -115,37 +146,15 @@ export function AddDocumentDialog() {
   );
 }
 
-function useFormResult(
-  state: KnowledgeFormState,
-  onDone: () => void,
-  formRef: React.RefObject<HTMLFormElement | null>,
-  successMessage: string
-) {
-  const router = useRouter();
-  useEffect(() => {
-    if (state.success) {
-      toast.success(successMessage, { description: state.warning });
-      formRef.current?.reset();
-      onDone();
-      router.refresh();
-    } else if (state.error) {
-      toast.error(state.error);
-    }
-    // onDone/router стабильны в пределах диалога
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
-}
-
 function FileForm({ onDone }: { onDone: () => void }) {
-  const [state, formAction, pending] = useActionState(
+  const { handleSubmit, isPending, formRef } = useDocumentSubmit(
     uploadDocument,
-    initialState
+    "Документ загружен и проиндексирован",
+    onDone
   );
-  const formRef = useRef<HTMLFormElement>(null);
-  useFormResult(state, onDone, formRef, "Документ загружен и проиндексирован");
 
   return (
-    <form ref={formRef} action={formAction} className="space-y-4">
+    <form ref={formRef} action={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="file-input">Файл</Label>
         <Input
@@ -169,23 +178,22 @@ function FileForm({ onDone }: { onDone: () => void }) {
         />
       </div>
       <TypeAndTags idPrefix="file" />
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Загружаем и разбираем…" : "Загрузить"}
+      <Button type="submit" className="w-full" disabled={isPending}>
+        {isPending ? "Загружаем и разбираем…" : "Загрузить"}
       </Button>
     </form>
   );
 }
 
 function ManualForm({ onDone }: { onDone: () => void }) {
-  const [state, formAction, pending] = useActionState(
+  const { handleSubmit, isPending, formRef } = useDocumentSubmit(
     createManualDocument,
-    initialState
+    "Документ сохранён",
+    onDone
   );
-  const formRef = useRef<HTMLFormElement>(null);
-  useFormResult(state, onDone, formRef, "Документ сохранён");
 
   return (
-    <form ref={formRef} action={formAction} className="space-y-4">
+    <form ref={formRef} action={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="manual-title">Название</Label>
         <Input id="manual-title" name="title" required />
@@ -195,23 +203,22 @@ function ManualForm({ onDone }: { onDone: () => void }) {
         <Textarea id="manual-content" name="content" rows={10} required />
       </div>
       <TypeAndTags idPrefix="manual" />
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Сохраняем…" : "Сохранить"}
+      <Button type="submit" className="w-full" disabled={isPending}>
+        {isPending ? "Сохраняем…" : "Сохранить"}
       </Button>
     </form>
   );
 }
 
 function LinkForm({ onDone }: { onDone: () => void }) {
-  const [state, formAction, pending] = useActionState(
+  const { handleSubmit, isPending, formRef } = useDocumentSubmit(
     createLinkDocument,
-    initialState
+    "Ссылка сохранена",
+    onDone
   );
-  const formRef = useRef<HTMLFormElement>(null);
-  useFormResult(state, onDone, formRef, "Ссылка сохранена");
 
   return (
-    <form ref={formRef} action={formAction} className="space-y-4">
+    <form ref={formRef} action={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="link-title">Название</Label>
         <Input id="link-title" name="title" required />
@@ -235,8 +242,8 @@ function LinkForm({ onDone }: { onDone: () => void }) {
         </p>
       </div>
       <TypeAndTags idPrefix="link" />
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Сохраняем…" : "Сохранить"}
+      <Button type="submit" className="w-full" disabled={isPending}>
+        {isPending ? "Сохраняем…" : "Сохранить"}
       </Button>
     </form>
   );

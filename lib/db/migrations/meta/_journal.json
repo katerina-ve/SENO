@@ -15,6 +15,13 @@
       "when": 1785539864909,
       "tag": "0001_knowledge_base",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785541457249,
+      "tag": "0002_competitor_analyses",
+      "breakpoints": true
     }
   ]
 }

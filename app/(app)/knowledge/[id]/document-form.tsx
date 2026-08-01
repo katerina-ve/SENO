@@ -1,14 +1,11 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import type { KnowledgeDocument } from "@/lib/db/schema";
-import {
-  updateDocument,
-  type KnowledgeFormState,
-} from "@/lib/knowledge/actions";
+import { updateDocument } from "@/lib/knowledge/actions";
 import {
   KNOWLEDGE_DOC_TYPES,
   KNOWLEDGE_DOC_TYPE_LABELS,
@@ -32,8 +29,6 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-const initialState: KnowledgeFormState = {};
-
 export function DocumentForm({
   document,
   readOnly,
@@ -42,24 +37,22 @@ export function DocumentForm({
   readOnly: boolean;
 }) {
   const router = useRouter();
-  const [state, formAction, pending] = useActionState(
-    updateDocument,
-    initialState
-  );
+  const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    if (state.success) {
+  const handleSubmit = (formData: FormData) => {
+    startTransition(async () => {
+      const result = await updateDocument({}, formData);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
       toast.success("Документ сохранён и переиндексирован");
       router.refresh();
-    } else if (state.error) {
-      toast.error(state.error);
-    }
-    // router стабилен
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
+    });
+  };
 
   return (
-    <form action={formAction}>
+    <form action={handleSubmit}>
       <input type="hidden" name="id" value={document.id} />
       <Card>
         <CardHeader>
